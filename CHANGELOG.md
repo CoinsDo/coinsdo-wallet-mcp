@@ -2,6 +2,22 @@
 
 本文件记录项目的所有重要变更。
 
+## [v1.0.11] - 2026-12-03
+
+### Added
+- 新增 `send_contract_transaction` 工具：发起合约调用（DApp 交互），支持携带 calldata 与可选的原生币 value，自动估算 Gas，交易创建后为 `PENDING_APPROVAL` 待审批状态，需经 `approval_transaction` 审批通过后才会真正上链
+- 新增 `TOOLS_LIST.md`：完整导出所有 MCP 工具的 `tools/list` 输入/输出 schema，便于客户端与文档对照
+
+### Changed
+- 重构交易手续费计算逻辑：统一按币种 `decimals`（而非硬编码 6/18 精度）通过 `utils.GasPriceLimitToFee` 计算费用；链上 Gas 倍率（如 ARB1 ×1.1）改为直接作用于 `gasPrice` / `baseFee`，`GetCoinFee` / `GetNftFee` 参数结构相应调整
+- `send_nft_transaction` 余额查询改用 `handler.GetAddressBalance`，并按币种精度重新计算
+- `send_transaction` 移除 EVM 合约地址探测（`IsContract`）分支，统一 gas limit 估算；补全工具 annotations（destructive / 非幂等 / open-world）
+- 优化 `send_contract_transaction` 工具 jsonschema 参数描述（统一英文 Required/Optional 风格、补充查询来源与语义说明）并在 README 新增该接口文档章节
+
+### Removed
+- 移除 ABI 服务相关配置 `AuthBaseUrl`：`status` 工具不再返回 `authBaseUrl` 字段，环境配置与初始化参数（`IsOpenAbi`）一并清理
+
+
 ## [v1.0.10] - 2026-10-26
 
 ### Security
