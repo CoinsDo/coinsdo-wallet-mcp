@@ -198,7 +198,6 @@ curl -X POST http://localhost:8080/mcp \
 | mainBaseUrl     | string | 否    | `https://merchant.coinsdo.com/coinsdo/wallet`                     | Mainnet api base url              |
 | testBaseUrl     | string | 否    | `https://merchant.coinsdotest.com/coinsdo/wallet`                 | Testnet api base url              |
 | teeBaseUrl      | string | 否    | `https://merchant.coinsdotest.com/coinsdo/tee`                    | Mpc service api base url          |
-| authBaseUrl     | string | 否    | `https://merchant.coinsdotest.com/coinsdo/coinwallet`             | Abi service api base url          |
 | clientName      | string | 否    | `curl-client`                                                     | Client name                       |
 | clientVersion   | string | 否    | `1.0.0`                                                           | Client version                    |
 | dataDir         | string | 否    | mac: `/Users/用户名/Library/Application Support/coinsdo-wallet-mcp/` | Local data storage directory path |
@@ -211,7 +210,7 @@ curl -X POST http://localhost:8080/mcp \
     "content": [
       {
         "type": "text",
-        "text": "{\"transportType\":\"http\",\"environmentName\":\"test\",\"ServerName\":\"coinsdo-wallet-mcp\",\"ServerVersion\":\"V1.0.0\",\"dbVersion\":\"2.0.30+1424\",\"latestDbVersion\":\"2.0.30+1424\",\"mainBaseUrl\":\"https://merchant.coinsdo.com/coinsdo/wallet\",\"testBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/wallet\",\"teeBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/tee\",\"authBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/coinwallet\"}"
+        "text": "{\"transportType\":\"http\",\"environmentName\":\"test\",\"ServerName\":\"coinsdo-wallet-mcp\",\"ServerVersion\":\"V1.0.0\",\"dbVersion\":\"2.0.30+1424\",\"latestDbVersion\":\"2.0.30+1424\",\"mainBaseUrl\":\"https://merchant.coinsdo.com/coinsdo/wallet\",\"testBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/wallet\",\"teeBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/tee\"}"
       }
     ],
     "structuredContent": {
@@ -224,7 +223,6 @@ curl -X POST http://localhost:8080/mcp \
       "mainBaseUrl": "https://merchant.coinsdo.com/coinsdo/wallet",
       "testBaseUrl": "https://merchant.coinsdotest.com/coinsdo/wallet",
       "teeBaseUrl": "https://merchant.coinsdotest.com/coinsdo/tee",
-      "authBaseUrl": "https://merchant.coinsdotest.com/coinsdo/coinwallet",
       "clientName": "curl-client",
       "clientVersion": "1.0.0"
     }
@@ -712,7 +710,27 @@ curl -X POST http://localhost:8080/mcp \
 
 
 
-### 23、获取交易列表
+### 23、发送合约交易
+> send_contract_transaction
+
+#### Request
+
+| 字段        | 类型     | 必填 | 示例值                                          | 描述                                       |
+|-----------|--------|----|----------------------------------------------|------------------------------------------|
+| addressId | int    | 是  | `102`                                        | 发送地址ID, 参考get_addresses或search_addresses |
+| toAddress | string | 否  | `0x7412f0ef024d6be473703c677e502ba1f7c18e2c` | 接收方地址（合约或普通账户）, 填写时按发送地址所属链格式校验          |
+| data      | string | 是  | `0xa9059cbb000000...`                        | 调用数据（calldata）, 0x开头的十六进制字符串             |
+| amount    | string | 否  | `0.01`                                       | 随交易一起发送的原生币数量, 单位：ETH（非wei）              |
+| comment   | string | 是  | `call contract`                              | 交易说明                                     |
+
+#### Response
+* 同 `21、发送普通交易`
+
+
+
+
+
+### 24、获取交易列表
 > get_transactions
 
 #### Request
@@ -747,7 +765,7 @@ curl -X POST http://localhost:8080/mcp \
 
 
 
-### 24、获取交易信息
+### 25、获取交易信息
 > get_transaction
 
 #### Request
@@ -767,7 +785,7 @@ curl -X POST http://localhost:8080/mcp \
 
 
 
-### 25、审批交易
+### 26、审批交易
 > approval_transaction
 
 #### Request
@@ -788,7 +806,7 @@ curl -X POST http://localhost:8080/mcp \
 ```
 
 
-### 26、自定义地址路径开关
+### 27、自定义地址路径开关
 > custom_address_path
 
 切换本地 HD 钱包「自定义派生路径」开关，仅更新本地设置，不会派生或添加任何地址。开启后，后续通过 `add_address` 添加的地址将自动递增地址index。
