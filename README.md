@@ -8,6 +8,9 @@
 > 
 > linux: `/home/用户名/.config/coinsdo-wallet-mcp/`
 
+> ##### 本地钱包库权限
+> 驱动按进程 umask 创建 `{数据路径}/.data/{环境}/{用户名}/gorm.db`（默认 umask 022 下为 0644，同机其他账号可读），而库内 `t_transaction_tee` 同表存有订单原文 `trx_params` 与签名 `raw_hex`。因此服务在启动打开数据库后会自动将其及 `-wal` / `-shm` 伴生文件收紧为 `0600`（仅属主可读写），与 `local-api.json`、master key、单实例锁保持一致，启动日志可见确认行 `Database permissions: gorm.db:0600`；请勿手工放宽该文件权限，已有更严格权限（如 `0400`）的服务不会被动放宽
+
 ## 启动服务
 ```cmd
 service              # 默认：stdio + prod

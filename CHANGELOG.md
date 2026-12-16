@@ -36,6 +36,14 @@
 ### Fixed
 - 修正 `get_gen_address_requests` 输出字段单位描述：`expireAfter` 原写为 “Seconds until the approval request expires”，实测为**剩余毫秒**（新建的 900 秒窗口地址派生审批单：17:55:01 返回 894372，17:55:43 返回 852079，35 秒下降 35576），现描述为毫秒倒计时并在 README 标注；同时补充 `createTime` 为 Unix 毫秒时间戳字符串
 
+### Security
+- **启动时自动收紧本地钱包库文件权限至 `0600`。** wallet-go 按进程 umask 创建 `{数据目录}/.data/{环境}/{用户名}/gorm.db`，默认 umask 022 下为 **0644（同机任意账号可读）**，而库表 `t_transaction_tee` 同行存有 `trx_params`（EIP-712 订单 / calldata 原文）与 `raw_hex`（65 字节签名），组合即可离线还原一笔可提交的已签名订单；本仓库对 `local-api.json`、master key、单实例锁均强制 0600，安全姿态不一致
+  - 新增 `shared.HardenDbPermissions`（`src/shared/dbperms.go`），在 `handler.InitCfg` 打开数据库之后对 `gorm.db` 及其 `-wal` / `-shm` 伴生文件逐个 `chmod 0600`；启动日志新增确认行 `Database permissions: gorm.db:0600`，收紧失败仅告警不阻断启动
+  - 口径：仅在当前权限宽于目标（存在任何 group/other 位或属主执行位）时改写，已合规或更严格（如 `0400`）一律跳过，因此幂等且**不会放宽任何文件**；缺失的伴生文件跳过（实测 `journal_mode=delete` 下仅有主库）；符号链接拒绝跟随；无关文件不受影响
+  - 新增 `shared.DbPermissionViolations`（只读自检）与 `shared.DbPermissionReport`（日志片段）
+  - 新增 `src/shared/dbperms_test.go` 防回归：11 个测试覆盖宽松权限必收紧（0644/0666/0640/0755/0777/0700）、严格态不被放宽、伴生文件同时处理且无关文件不动、幂等、缺失目录报错、符号链接拒绝、只读检查不改动文件、目标权限与文件名清单契约
+  - 已知边界：仅在启动时刻收紧，运行期间库文件被外部放宽或 WAL 伴生文件新建时需重启才再次收紧；Windows 上 `os.Chmod` 无 POSIX 语义（需 ACL），对应测试在该平台 skip
+
 ### Removed
 - `send_contract_sign` 删除 `signType=0`（signMessage，EIP-191 原始消息签名）：jsonschema 枚举收紧为 `1|2`，`ValidateSignType` 以同一口径拒绝（与其它非法值走同一枚举错误），工具描述与 README 不再出现该选项。原因：原始消息内容语义不可预判，可被用于任意挑战/授权文本，不符合 Polymarket 只签 EIP-712 的安全收敛方向
 
