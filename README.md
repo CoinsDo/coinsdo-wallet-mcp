@@ -9,7 +9,9 @@
 > linux: `/home/用户名/.config/coinsdo-wallet-mcp/`
 
 > ##### 本地钱包库权限
-> 驱动按进程 umask 创建 `{数据路径}/.data/{环境}/{用户名}/gorm.db`（默认 umask 022 下为 0644，同机其他账号可读），而库内 `t_transaction_tee` 同表存有订单原文 `trx_params` 与签名 `raw_hex`。因此服务在启动打开数据库后会自动将其及 `-wal` / `-shm` 伴生文件收紧为 `0600`（仅属主可读写），与 `local-api.json`、master key、单实例锁保持一致，启动日志可见确认行 `Database permissions: gorm.db:0600`；请勿手工放宽该文件权限，已有更严格权限（如 `0400`）的服务不会被动放宽
+> 驱动按进程 umask 创建 `{数据路径}/.data/{环境}/{用户名}/gorm.db`（默认 umask 022 下为 0644，同机其他账号可读），而库内 `t_transaction_tee` 同表存有订单原文 `trx_params` 与签名 `raw_hex`。因此服务在启动打开数据库后会自动将其及 `-wal` / `-shm` 伴生文件收紧为 `0600`（仅属主可读写），与 `local-api.json`、master key、单实例锁保持一致，启动日志可见确认行 `Database permissions: gorm.db:0600`
+> 
+> 数据目录本身（从 `.data/{环境}/{用户名}` 逐级上到数据路径根）同步收紧为 `0700`；全新安装直接按 `0700` 创建，旧安装遗留的 `0755` 会在下次启动时逐级收紧。请勿手工放宽上述文件与目录权限，已有更严格权限（如文件 `0400`、目录 `0500`）不会被被动放宽
 
 ## 启动服务
 ```cmd
@@ -85,7 +87,7 @@ Header 响应头包含 Mcp-Session-Id
     },
     "serverInfo": {
       "name": "coinsdo-wallet-mcp",
-      "version": "V1.0.0"
+      "version": "v1.0.13"
     }
   }
 }
@@ -114,56 +116,80 @@ curl -X POST http://localhost:8080/mcp \
       {
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": true,
+          "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": true
         },
-        "description": "User login or sign in",
+        "description": "Add a blockchain address to an MPC wallet. Behavior: If 'custom_address_path' is not enabled, the address index defaults to 0; if an address already exists, it will not be added again. If 'custom_address_path' is enabled, the address index will automatically increment upon addition.",
         "inputSchema": {
-          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "userPassword": {
-              "type": "string",
-              "description": "Required, User password"
+            "currencyId": {
+              "description": "Required, Currency id, use get_currencies or search_currencies to find",
+              "type": "integer"
+            },
+            "walletId": {
+              "description": "Required, Wallet id, use get_wallets to find",
+              "type": "integer"
             }
           },
           "required": [
-            "userPassword"
+            "walletId",
+            "currencyId"
           ],
-          "additionalProperties": false
+          "type": "object"
         },
-        "name": "user_login",
+        "name": "add_address",
         "outputSchema": {
           "additionalProperties": false,
           "properties": {
-            "ServerName": {
-              "description": "MCP service name",
-              "type": "string"
-            },
-            "ServerVersion": {
-              "description": "MCP service version",
-              "type": "string"
-            },
-            "dbVersion": {
-              "description": "Database version",
-              "type": "string"
+            "results": {
+              "additionalProperties": false,
+              "description": "Per-currency derivation request results",
+              "properties": {
+                "bundleId": {
+                  "type": "string"
+                },
+                "existed": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                },
+                "pending": {
+                  "type": "integer"
+                },
+                "success": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "bundleId",
+                "success",
+                "existed",
+                "failed",
+                "pending"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
             }
           },
           "required": [
-            "ServerName",
-            "ServerVersion",
-            "dbVersion"
+            "results"
           ],
           "type": "object"
         }
       },
-      {},
       {},
       {}
     ]
   }
 }
 ```
+
+> 示例只展示按名称排序后的第一个工具（`add_address`），其余以 `{}` 省略；当前共 29 个工具，完整输入/输出 schema 见 [TOOLS_LIST.md](TOOLS_LIST.md)。
 
 
 ## 本地 API（Polymarket Skill 脚本）
@@ -374,7 +400,7 @@ curl -X POST http://localhost:8080/mcp \
 | transportType   | string | 否    | `stdio` `http`                                                    | Transport type                    |
 | environmentName | string | 否    | `dev` `test` `prod`                                               | Environment name                  |
 | ServerName      | string | 否    | `coinsdo-wallet-mcp`                                              | MPC钱包服务名称                         |
-| ServerVersion   | string | 否    | `V1.0.0`                                                          | MPC钱包服务版本                         |
+| ServerVersion   | string | 否    | `v1.0.13`                                                         | MPC钱包服务版本                         |
 | dbVersion       | string | 否    | `1.0.0+100`                                                       | 当前数据库版本                           |
 | latestDbVersion | string | 否    | `1.0.3+130`                                                       | 最新数据库版本                           |
 | mainBaseUrl     | string | 否    | `https://merchant.coinsdo.com/coinsdo/wallet`                     | Mainnet api base url              |
@@ -392,21 +418,22 @@ curl -X POST http://localhost:8080/mcp \
     "content": [
       {
         "type": "text",
-        "text": "{\"transportType\":\"http\",\"environmentName\":\"test\",\"ServerName\":\"coinsdo-wallet-mcp\",\"ServerVersion\":\"V1.0.0\",\"dbVersion\":\"2.0.30+1424\",\"latestDbVersion\":\"2.0.30+1424\",\"mainBaseUrl\":\"https://merchant.coinsdo.com/coinsdo/wallet\",\"testBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/wallet\",\"teeBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/tee\"}"
+        "text": "{\"transportType\":\"http\",\"environmentName\":\"test\",\"ServerName\":\"coinsdo-wallet-mcp\",\"ServerVersion\":\"v1.0.13\",\"dbVersion\":\"2.0.32+1475\",\"latestDbVersion\":\"2.0.32+1475\",\"mainBaseUrl\":\"https://merchant.coinsdo.com/coinsdo/wallet\",\"testBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/wallet\",\"teeBaseUrl\":\"https://merchant.coinsdotest.com/coinsdo/tee\",\"clientName\":\"curl-client\",\"clientVersion\":\"1.0.0\",\"dataDir\":\"/Users/用户名/Library/Application Support/coinsdo-wallet-mcp\"}"
       }
     ],
     "structuredContent": {
       "transportType": "http",
       "environmentName": "test",
       "ServerName": "coinsdo-wallet-mcp",
-      "ServerVersion": "V1.0.0",
-      "dbVersion": "2.0.30+1424",
-      "latestDbVersion": "2.0.30+1424",
+      "ServerVersion": "v1.0.13",
+      "dbVersion": "2.0.32+1475",
+      "latestDbVersion": "2.0.32+1475",
       "mainBaseUrl": "https://merchant.coinsdo.com/coinsdo/wallet",
       "testBaseUrl": "https://merchant.coinsdotest.com/coinsdo/wallet",
       "teeBaseUrl": "https://merchant.coinsdotest.com/coinsdo/tee",
       "clientName": "curl-client",
-      "clientVersion": "1.0.0"
+      "clientVersion": "1.0.0",
+      "dataDir": "/Users/用户名/Library/Application Support/coinsdo-wallet-mcp"
     }
   }
 }
